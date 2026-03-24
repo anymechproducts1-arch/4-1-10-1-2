@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GRN Camera Entry</title>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr/dist/jsQR.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    body{
+      margin:0;
+      font-family:Arial,sans-serif;
+      background:#f3f6f9;
+      color:#1f2937;
+    }
+    .wrap{
+      max-width:760px;
+      margin:0 auto;
+      padding:12px;
+    }
+    .card{
+      background:#fff;
+      border-radius:14px;
+      padding:14px;
+      box-shadow:0 2px 10px rgba(0,0,0,.08);
+      margin-bottom:14px;
+    }
+    h1{
+      margin:0 0 10px;
+      text-align:center;
+      font-size:24px;
+      color:#154c79;
+    }
+    .guide{
+      text-align:center;
+      font-size:14px;
+      color:#555;
+      margin-bottom:10px;
+    }
+    .camera-box{
+      position:relative;
+      width:100%;
+      background:#000;
+      border-radius:12px;
+      overflow:hidden;
+    }
+    video, canvas.preview{
+      width:100%;
+      display:block;
+      background:#000;
+    }
+    .overlay{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+    }
+    .midline{
+      position:absolute;
+      left:0;
+      right:0;
+      top:50%;
+      border-top:3px dashed rgba(255,255,255,.9);
+    }
+    .label-top, .label-bottom{
+      position:absolute;
+      left:10px;
+      background:rgba(0,0,0,.55);
+      color:#fff;
+      padding:4px 8px;
+      border-radius:6px;
+      font-size:12px;
+    }
+    .label-top{ top:10px; }
+    .label-bottom{ bottom:10px; }
+    .row{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:10px;
+    }
+    .row-1{
+      display:grid;
+      grid-template-columns:1fr;
+      gap:10px;
+    }
+    label{
+      display:block;
+      font-weight:700;
+      margin-bottom:5px;
+      font-size:14px;
+    }
+    input, select, textarea{
+      width:100%;
+      box-sizing:border-box;
+      padding:11px;
+      border:1px solid #cfd8e3;
+      border-radius:9px;
+      font-size:16px;
+      background:#fff;
+    }
+    input[readonly], textarea[readonly]{
+      background:#eef3f8;
+    }
+    textarea{
+      resize:vertical;
+      min-height:70px;
+    }
+    .btns{
+      display:grid;
+      grid-template-columns:1fr 1fr 1fr;
+      gap:10px;
+      margin-top:10px;
+    }
+    button{
+      border:none;
+      border-radius:10px;
+      padding:13px;
+      font-size:16px;
+      font-weight:700;
+      cursor:pointer;
+    }
+    .capture{ background:#154c79; color:#fff; }
+    .submit{ background:#188038; color:#fff; }
+    .reset{ background:#b3261e; color:#fff; }
+    .status{
+      white-space:pre-wrap;
+      background:#eef3f8;
+      border-radius:10px;
+      padding:12px;
+      min-height:46px;
+      font-size:14px;
+    }
+    .hidden{ display:none; }
+    .small{
+      font-size:12px;
+      color:#666;
+      margin-top:6px;
+    }
+    @media (max-width:640px){
+      .row{ grid-template-columns:1fr; }
+      .btns{ grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>GRN CAMERA ENTRY</h1>
+      <div class="guide">Top = Sticker | Bottom = Scale</div>
+
+      <div class="row">
+        <div>
+          <label>ENTRY TYPE</label>
+          <select id="entryType">
+            <option value="RECEIVE">RECEIVE</option>
+            <option value="ISSUE">ISSUE</option>
+          </select>
+        </div>
+        <div>
+          <label>BACKEND URL</label>
+          <input id="apiUrl" type="text" placeholder="Paste Apps Script web app URL">
+        </div>
+      </div>
+
+      <div class="camera-box" style="margin-top:12px;">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="previewCanvas" class="preview hidden"></canvas>
+        <div class="overlay">
+          <div class="midline"></div>
+          <div class="label-top">Sticker Area</div>
+          <div class="label-bottom">Scale Area</div>
+        </div>
+      </div>
+
+      <div class="small">Keep sticker only in upper half and scale display only in lower half. Press CAPTURE once.</div>
+
+      <div class="btns">
+        <button class="capture" id="captureBtn">CAPTURE</button>
+        <button class="submit" id="submitBtn">SUBMIT</button>
+        <button class="reset" id="resetBtn">RESET</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row-1">
+        <div>
+          <label>RAW QR TEXT</label>
+          <textarea id="rawQrText" readonly></textarea>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>DATE</label>
+          <input id="grnDate" type="text" readonly>
+        </div>
+        <div>
+          <label>GRN NO</label>
+          <input id="grnNo" type="text" readonly>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>VENDOR NAME</label>
+          <input id="vendorName" type="text" readonly>
+        </div>
+        <div>
+          <label>ITEM NAME</label>
+          <input id="itemName" type="text" readonly>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>WEIGHT</label>
+          <input id="weight" type="text" placeholder="Auto-filled or enter manually">
+        </div>
+        <div>
+          <label>SHORT NOTE</label>
+          <input id="note" type="text" placeholder="Optional">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="status" class="status">Opening camera...</div>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const previewCanvas = document.getElementById('previewCanvas');
+    const captureBtn = document.getElementById('captureBtn');
+    const submitBtn = document.getElementById('submitBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const statusBox = document.getElementById('status');
+
+    let stream = null;
+    let lastFrameBlob = null;
+    let busy = false;
+
+    function setStatus(msg) {
+      statusBox.textContent = msg || '';
+    }
+
+    function $(id) {
+      return document.getElementById(id);
+    }
+
+    async function startCamera() {
+      try {
+        if (stream) {
+          stream.getTracks().forEach(t => t.stop());
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+        previewCanvas.classList.add('hidden');
+        video.classList.remove('hidden');
+        setStatus('Camera ready. Place sticker on top and scale on bottom, then press CAPTURE.');
+      } catch (err) {
+        setStatus('Camera failed to open.\nOpen this page in Chrome and allow camera access.\n' + (err.message || err));
+      }
+    }
+
+    function clearFields(keepApi = true) {
+      $('rawQrText').value = '';
+      $('grnDate').value = '';
+      $('grnNo').value = '';
+      $('vendorName').value = '';
+      $('itemName').value = '';
+      $('weight').value = '';
+      $('note').value = '';
+      if (!keepApi) $('apiUrl').value = '';
+      lastFrameBlob = null;
+    }
+
+    function drawCurrentFrame() {
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+      if (!w || !h) throw new Error('Video frame not ready');
+
+      previewCanvas.width = w;
+      previewCanvas.height = h;
+      const ctx = previewCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(video, 0, 0, w, h);
+      return { canvas: previewCanvas, ctx, w, h };
+    }
+
+    function cropToCanvas(sourceCanvas, sx, sy, sw, sh) {
+      const c = document.createElement('canvas');
+      c.width = sw;
+      c.height = sh;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+      return c;
+    }
+
+    function preprocessForQr(sourceCanvas) {
+      const c = document.createElement('canvas');
+      const scale = Math.min(1, 1000 / sourceCanvas.width);
+      c.width = Math.max(1, Math.round(sourceCanvas.width * scale));
+      c.height = Math.max(1, Math.round(sourceCanvas.height * scale));
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(sourceCanvas, 0, 0, c.width, c.height);
+      return c;
+    }
+
+    function parseStickerText(raw) {
+      raw = String(raw || '').replace(/\r/g, '').trim();
+
+      const out = {
+        grnDate: '',
+        grnNo: '',
+        vendorName: '',
+        itemName: ''
+      };
+
+      const lines = raw.split('\n').map(v => v.trim()).filter(Boolean);
+
+      for (const line of lines) {
+        if (!out.grnNo && /GRN\s*NO/i.test(line)) {
+          out.grnNo = afterColon(line) || clean(line.replace(/GRN\s*NO/i, ''));
+        }
+        if (!out.grnDate && /\bDATE\b/i.test(line)) {
+          out.grnDate = normalizeDate(afterColon(line) || extractDate(line));
+        }
+        if (!out.vendorName && /VENDOR\s*NAME/i.test(line)) {
+          out.vendorName = afterColon(line) || clean(line.replace(/VENDOR\s*NAME/i, ''));
+        }
+        if (!out.itemName && /ITEM\s*NAME/i.test(line)) {
+          out.itemName = afterColon(line) || clean(line.replace(/ITEM\s*NAME/i, ''));
+        }
+      }
+
+      if (!out.grnNo) {
+        const m = raw.match(/GRN\s*NO\s*[:\-]?\s*([A-Za-z0-9\/_-]+)/i);
+        if (m) out.grnNo = clean(m[1]);
+      }
+      if (!out.grnDate) {
+        const m = raw.match(/(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/);
+        if (m) out.grnDate = normalizeDate(m[1]);
+      }
+      if (!out.vendorName) {
+        const m = raw.match(/VENDOR\s*NAME\s*[:\-]?\s*([^\n]+)/i);
+        if (m) out.vendorName = clean(m[1]);
+      }
+      if (!out.itemName) {
+        const m = raw.match(/ITEM\s*NAME\s*[:\-]?\s*([^\n]+)/i);
+        if (m) out.itemName = clean(m[1]);
+      }
+      return out;
+    }
+
+    function clean(v) {
+      return String(v || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function afterColon(v) {
+      const m = String(v || '').match(/[:\-]\s*(.+)$/);
+      return m ? clean(m[1]) : '';
+    }
+
+    function extractDate(v) {
+      const m = String(v || '').match(/(\d{1,2}[\/-]\d{1,2}[\/-]\d{4})/);
+      return m ? m[1] : '';
+    }
+
+    function normalizeDate(v) {
+      v = clean(v);
+      const m = v.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+      if (!m) return v;
+      return `${m[1].padStart(2,'0')}/${m[2].padStart(2,'0')}/${m[3]}`;
+    }
+
+    function extractWeightFromText(text) {
+      text = String(text || '');
+      let m = text.match(/(\d{1,6}(?:[.,]\d{1,3})?)\s*(?:KG|KGS|kg|kgs|GM|GMS|MT|mt|T\b|t\b)/);
+      if (m) return m[1].replace(',', '.');
+      m = text.match(/\b(\d{1,6}(?:[.,]\d{1,3})?)\b/);
+      if (m) return m[1].replace(',', '.');
+      return '';
+    }
+
+    async function runCapture() {
+      if (busy) return;
+      busy = true;
+      try {
+        setStatus('Capturing frame...');
+        const { canvas, w, h } = drawCurrentFrame();
+
+        video.classList.add('hidden');
+        previewCanvas.classList.remove('hidden');
+
+        const topCanvas = cropToCanvas(canvas, 0, 0, w, Math.floor(h / 2));
+        const bottomCanvas = cropToCanvas(canvas, 0, Math.floor(h / 2), w, Math.ceil(h / 2));
+
+        const topQrCanvas = preprocessForQr(topCanvas);
+
+        setStatus('Reading sticker QR...');
+        let qrText = '';
+        try {
+          const qrCtx = topQrCanvas.getContext('2d', { willReadFrequently: true });
+          const imageData = qrCtx.getImageData(0, 0, topQrCanvas.width, topQrCanvas.height);
+          const qrResult = jsQR(imageData.data, imageData.width, imageData.height);
+          if (qrResult && qrResult.data) qrText = qrResult.data;
+        } catch (e) {}
+
+        if (!qrText) {
+          setStatus('QR not found. Try keeping only sticker QR in upper half and capture again.');
+          return;
+        }
+
+        $('rawQrText').value = qrText;
+
+        const parsed = parseStickerText(qrText);
+        $('grnDate').value = parsed.grnDate || '';
+        $('grnNo').value = parsed.grnNo || '';
+        $('vendorName').value = parsed.vendorName || '';
+        $('itemName').value = parsed.itemName || '';
+
+        setStatus('Reading weight...');
+        const weightCanvas = document.createElement('canvas');
+        const maxW = 900;
+        const ratio = Math.min(1, maxW / bottomCanvas.width);
+        weightCanvas.width = Math.round(bottomCanvas.width * ratio);
+        weightCanvas.height = Math.round(bottomCanvas.height * ratio);
+        const wctx = weightCanvas.getContext('2d', { willReadFrequently: true });
+        wctx.drawImage(bottomCanvas, 0, 0, weightCanvas.width, weightCanvas.height);
+
+        const blob = await new Promise(resolve => weightCanvas.toBlob(resolve, 'image/jpeg', 0.75));
+        lastFrameBlob = blob;
+
+        const ocrResult = await Tesseract.recognize(blob, 'eng');
+        const weight = extractWeightFromText(ocrResult?.data?.text || '');
+        if (weight) {
+          $('weight').value = weight;
+          setStatus('Capture complete. Check fields, then press SUBMIT.');
+        } else {
+          setStatus('Sticker captured. Weight not read clearly. Enter weight manually, then press SUBMIT.');
+        }
+
+        topCanvas.width = 1; topCanvas.height = 1;
+        bottomCanvas.width = 1; bottomCanvas.height = 1;
+        topQrCanvas.width = 1; topQrCanvas.height = 1;
+        weightCanvas.width = 1; weightCanvas.height = 1;
+      } catch (err) {
+        setStatus('Capture failed.\n' + (err.message || err));
+      } finally {
+        busy = false;
+      }
+    }
+
+    async function submitEntry() {
+      const apiUrl = $('apiUrl').value.trim();
+      if (!apiUrl) {
+        setStatus('Paste Apps Script backend URL first.');
+        return;
+      }
+
+      const payload = {
+        entryType: $('entryType').value,
+        grnDate: $('grnDate').value.trim(),
+        grnNo: $('grnNo').value.trim(),
+        vendorName: $('vendorName').value.trim(),
+        itemName: $('itemName').value.trim(),
+        weight: $('weight').value.trim(),
+        note: $('note').value.trim()
+      };
+
+      if (!payload.grnNo) {
+        setStatus('Capture sticker first.');
+        return;
+      }
+      if (!payload.weight) {
+        setStatus('Weight is required.');
+        return;
+      }
+
+      setStatus('Submitting...');
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (data && data.success) {
+          setStatus(data.message || 'Saved successfully.');
+          clearFields(true);
+          previewCanvas.classList.add('hidden');
+          video.classList.remove('hidden');
+        } else {
+          setStatus((data && data.message) ? data.message : 'Submit failed.');
+        }
+      } catch (err) {
+        setStatus('Submit failed.\n' + (err.message || err));
+      }
+    }
+
+    function resetForm() {
+      clearFields(true);
+      previewCanvas.classList.add('hidden');
+      video.classList.remove('hidden');
+      setStatus('Reset done. Ready for next entry.');
+    }
+
+    captureBtn.addEventListener('click', runCapture);
+    submitBtn.addEventListener('click', submitEntry);
+    resetBtn.addEventListener('click', resetForm);
+
+    startCamera();
+  </script>
+</body>
+</html>
